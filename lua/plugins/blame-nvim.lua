@@ -79,7 +79,7 @@ return {
       vim.keymap.set(
         "n",
         "<leader>gB",
-        "<cmd>BlameToggle virtual<CR>",
+        require('config.git-blame').file,
         { desc = "blame file", noremap = true }
       )
     end,

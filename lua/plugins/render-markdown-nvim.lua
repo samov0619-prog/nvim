@@ -5,7 +5,10 @@ return {
     ft = { 'markdown', 'quarto' },
     config = function()
       local zebra = require('config.markdown-zebra').setup()
+      local review = require('config.markdown-review')
       require("render-markdown").setup({
+        render = { diff = false },
+        ignore = review.ignore,
         custom_handlers = { markdown = zebra },
         render_modes = { 'n', 'i', 'c', 't' },
         anti_conceal = {
@@ -25,6 +28,7 @@ return {
           wrap = true,
         },
       })
+      review.setup()
       require('config.markdown-viewport').setup()
     end,
   }

@@ -2,6 +2,9 @@ return {
   {
     "lewis6991/gitsigns.nvim",
     config = function()
+      local blame = require('config.git-blame')
+      -- Revision/special buffers may never receive Gitsigns' on_attach maps.
+      vim.keymap.set('n', '<leader>gb', blame.line, { desc = "blame current line" })
       require('gitsigns').setup {
         on_attach = function(bufnr)
           local gitsigns = require('gitsigns')
@@ -26,9 +29,7 @@ return {
           vim.keymap.set(
             "n",
             "<leader>gb",
-            function()
-              gitsigns.blame_line({ full = true })
-            end,
+            blame.line,
             { desc = "blame current line", noremap = true, buffer = bufnr }
           )
 

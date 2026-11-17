@@ -50,11 +50,17 @@ present('n', { '[c', ']c', ' gb', ' hs', ' hr', ' hS', ' hp', ' hd', ' hD' })
 present('x', { ' hs', ' hr' })
 vim.fn.maparg(' hp', 'n', false, true).callback()
 assert(calls[#calls][1] == 'preview_hunk_inline', 'Keep the inline hunk preview')
+vim.api.nvim_buf_set_name(0, root .. '/tests/keymap-cleanup.lua')
+vim.b.gitsigns_head = 'test'
 vim.fn.maparg(' gb', 'n', false, true).callback()
 assert(vim.deep_equal(calls[#calls], { 'blame_line', { full = true } }), 'Lowercase gb shows line blame')
 package.loaded.blame = { setup = function() end }
 plugin('blame-nvim').config()
-assert(vim.fn.maparg(' gB', 'n') == '<Cmd>BlameToggle virtual<CR>', 'Uppercase gB keeps whole-file blame')
+vim.api.nvim_create_user_command('BlameToggle', function(args)
+  action('BlameToggle')(args.args)
+end, { nargs = '*' })
+vim.fn.maparg(' gB', 'n', false, true).callback()
+assert(vim.deep_equal(calls[#calls], { 'BlameToggle', 'virtual' }), 'Uppercase gB keeps whole-file blame')
 absent('x', { ' gb', ' gB', ' hi', ' hp' })
 
 local fzf_config

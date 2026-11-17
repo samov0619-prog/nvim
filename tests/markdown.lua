@@ -11,7 +11,7 @@ local fixture = {
   '| Third | plain again |', '', 'After the table.',
 }
 if not case then
-  local directory = '/tmp/opencode/markdown-' .. vim.fn.getpid()
+  local directory = assert(vim.uv.fs_mkdtemp((vim.env.TEST_TMPDIR or '/tmp/opencode') .. '/markdown-XXXXXX'))
   for _, name in ipairs({ 'contract', 'fallback', 'edit', 'minifiles', 'diffview' }) do
     local project = directory .. '/' .. name
     vim.fn.mkdir(project, 'p')
@@ -143,7 +143,9 @@ require('lazy').setup({
 })
 vim.cmd('filetype on')
 assert(runs == 0, 'Markdown must remain unloaded until the first open')
-local function add_plugin(name) vim.opt.rtp:append(lazy_root .. name) end
+local function add_plugin(name)
+  vim.opt.rtp:append(name == 'diffview.nvim' and vim.env.DIFFVIEW_RTP or (lazy_root .. name))
+end
 local opener
 if case == 'edit' then
   opener = function() vim.cmd.edit(vim.fn.fnameescape(project .. '/README.md')) end
@@ -180,7 +182,7 @@ else
 end
 opener()
 wait(function() return runs == 1 and require('render-markdown').initialized end, 'First Markdown configuration')
-assert(require('render-markdown').get(), 'Rendering must be enabled after cold load')
+assert(require('render-markdown').get() == (case ~= 'diffview'), 'Cold load respects the active viewer')
 local buf = api.nvim_get_current_buf()
 if case ~= 'diffview' then
   assert(vim.bo[buf].filetype == 'markdown')
@@ -245,7 +247,91 @@ if case ~= 'diffview' then
     end
   end
 end
-if case == 'diffview' then vim.cmd('DiffviewClose') else vim.cmd.enew() end
+if case == 'diffview' then
+  local md = require('render-markdown')
+  local ns = api.nvim_get_namespaces()['render-markdown.nvim']
+  local function plain()
+    for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
+      local b = api.nvim_win_get_buf(win)
+      if vim.bo[b].filetype == 'markdown' and #api.nvim_buf_get_extmarks(b, ns, 0, -1, {}) > 0 then return false end
+    end
+    return true
+  end
+  wait(plain, 'Cold Markdown diff has no renderer marks')
+  vim.cmd('DiffviewClose')
+  wait(function() return md.get() end, 'Restore rendering after closing the cold diff')
+  vim.cmd.edit(vim.fn.fnameescape(project .. '/README.md'))
+  local work = api.nvim_get_current_buf()
+  md.render({ buf = work })
+  wait(function() return #api.nvim_buf_get_extmarks(work, ns, 0, -1, {}) > 0 end, 'Normal editor renders again')
+  local editor = api.nvim_get_current_tabpage()
+  opener()
+  wait(function() return not md.get() and plain() end, 'Previously rendered working buffer becomes plain')
+  md.render({ buf = work, win = vim.fn.win_findbuf(work) })
+  settle()
+  assert(plain(), 'Background editor must not redecorate a shared diff buffer')
+  api.nvim_set_current_tabpage(editor)
+  wait(function() return md.get() end, 'Returning to the editor restores rendering with Diffview still open')
+  md.render({ buf = work })
+  wait(function() return #api.nvim_buf_get_extmarks(work, ns, 0, -1, {}) > 0 end, 'Shared editor buffer renders')
+  vim.cmd('tabnext')
+  wait(function() return not md.get() and plain() end, 'Returning to Diffview suppresses rendering again')
+  vim.cmd('DiffviewClose')
+  wait(function() return md.get() end, 'Restore on close')
+  md.disable()
+  opener()
+  assert(not md.get())
+  vim.cmd('DiffviewClose')
+  settle()
+  assert(not md.get(), 'Preserve a renderer disabled by the user before review')
+  md.enable()
+  vim.cmd('tab split')
+  vim.cmd('diffthis')
+  wait(function() return not md.get() end, 'Native diff also suspends the renderer')
+  assert(plain(), 'Native diff has no Markdown decorations')
+  vim.cmd('diffoff')
+  wait(function() return md.get() end, 'Native diffoff restores rendering')
+  vim.cmd.tabclose()
+  -- An actual unmerged Markdown file exercises isolated merge snapshots.
+  local function git(args, stdin)
+    local command = { 'git', '-C', project }
+    vim.list_extend(command, args)
+    local result = vim.system(command, { text = true, stdin = stdin }):wait(5000)
+    assert(result.code == 0, result.stderr)
+    return vim.trim(result.stdout or '')
+  end
+  local entries = {}
+  for stage, title in ipairs({ '# Base', '# Ours', '# Theirs' }) do
+    local version = vim.deepcopy(fixture)
+    version[1] = title
+    local hash = git({ 'hash-object', '-w', '--stdin' }, table.concat(version, '\n') .. '\n')
+    entries[#entries + 1] = '100644 ' .. hash .. ' ' .. stage .. '\tREADME.md\n'
+  end
+  git({ 'update-index', '--force-remove', 'README.md' })
+  git({ 'update-index', '--index-info' }, table.concat(entries))
+  local conflict = { '<<<<<<< ours', '# Ours', '||||||| base', '# Base', '=======', '# Theirs', '>>>>>>> theirs' }
+  vim.list_extend(conflict, vim.list_slice(fixture, 2))
+  vim.fn.writefile(conflict, project .. '/README.md')
+  vim.cmd('edit!')
+  require('merge_preview').open()
+  wait(function() return not md.get() end, 'Isolated merge suspends Markdown rendering')
+  local panels = 0
+  for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
+    local b = api.nvim_win_get_buf(win)
+    if api.nvim_buf_get_name(b):match('^merge%-preview://') then
+      panels = panels + 1
+      assert(require('config.markdown-review').ignore(b), 'Never attach the renderer to merge snapshots')
+      md.render({ buf = b, win = win })
+    end
+  end
+  assert(panels == 3, 'Exercise all three real merge panes')
+  settle()
+  assert(plain(), 'Isolated merge has no Markdown decorations')
+  vim.fn.maparg('q', 'n', false, true).callback()
+  wait(function() return md.get() end, 'Leaving merge restores the editor renderer')
+else
+  vim.cmd.enew()
+end
 opener()
 settle()
 assert(runs == 1, 'Subsequent opens must not rerun configuration')

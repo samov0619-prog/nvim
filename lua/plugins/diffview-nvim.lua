@@ -62,8 +62,12 @@ return {
           diff_buf_win_enter = function(buf, win, ctx)
             presentation.enter(buf, win, ctx)
             review.sync()
+            require("config.markdown-review").sync()
           end,
-          view_closed = presentation.close,
+          view_closed = function(view)
+            presentation.close(view)
+            vim.schedule(function() require("config.markdown-review").sync() end)
+          end,
         },
         view = {
           default = { disable_diagnostics = false },
