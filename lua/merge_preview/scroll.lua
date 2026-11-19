@@ -2,6 +2,7 @@
 local M = {}
 local api = vim.api
 local diff = require("merge_preview.diff")
+local visual = require("merge_preview.visual")
 
 local function view(win) return api.nvim_win_call(win, vim.fn.winsaveview) end
 local function height(win)
@@ -83,12 +84,12 @@ function M.align(s, driver)
   local ok, err = pcall(function()
     local current = view(driver)
     local top, h = current.topline - 1, height(driver)
-    local middle = math.min(s.diff_data[from].count - 1, top + math.floor(h / 2))
-    local anchor, chosen, distance = middle, nil, math.huge
-    -- Prefer an exact conflict correspondence near the middle of the viewport.
+    local preferred = math.min(s.diff_data[from].count - 1, top + math.floor(h / 3))
+    local anchor, chosen, distance = preferred, nil, math.huge
+    -- Prefer an exact conflict correspondence near the upper viewport third.
     for id, range in pairs(s.display_ranges[from]) do
-      if range.first >= top and range.first < top + h and math.abs(range.first - middle) < distance then
-        anchor, chosen, distance = range.first, id, math.abs(range.first - middle)
+      if range.first >= top and range.first < top + h and math.abs(range.first - preferred) < distance then
+        anchor, chosen, distance = range.first, id, math.abs(range.first - preferred)
       end
     end
     local base = diff.map(s.diff_data[from].scroll, anchor, true)
@@ -117,6 +118,36 @@ function M.align(s, driver)
   end)
   s.aligning = false
   if not ok then vim.notify("Merge preview scroll: " .. tostring(err), vim.log.levels.WARN) end
+end
+
+-- Explicit conflict jumps frame the selected block in every pane. Prefer the
+-- upper third, but showing a fitting block completely takes precedence. This is
+-- separate from continuous scroll correspondence and retains native EOF bounds.
+function M.navigate(s, id)
+  local driver = api.nvim_get_current_win()
+  if driver ~= s.windows.result or s.aligning then return end
+  M.align(s, driver)
+  s.aligning = true
+  local ok, err = pcall(function()
+    for kind, win in pairs(s.windows) do
+      local range = s.ranges[kind][id]
+      if range then
+        local count, size = api.nvim_buf_line_count(s.buffers[kind]), height(win)
+        local first, last = visual.visible_range(range, count)
+        local offset = math.min(math.floor(size / 3), math.max(0, size - (last - first)))
+        local top = math.max(0, math.min(math.max(0, count - size), first - offset))
+        local saved = view(win)
+        saved.topline = top + 1
+        if saved.lnum < top + 1 or saved.lnum > top + size then
+          saved.lnum, saved.col, saved.curswant = first + 1, 0, 0
+        end
+        api.nvim_win_call(win, function() vim.fn.winrestview(saved) end)
+      end
+      s.scroll_tops[win] = view(win).topline
+    end
+  end)
+  s.aligning = false
+  if not ok then vim.notify("Merge preview navigation: " .. tostring(err), vim.log.levels.WARN) end
 end
 
 function M.attach(s, group)

@@ -402,30 +402,29 @@ local function navigate(s, direction)
   for id, r in pairs(ranges) do
     if s.model.blocks[id].kind ~= "change" and not s.resolved[id] then
       local first = visual.visible_range(r, count)
-      candidates[#candidates + 1] = first
+      candidates[#candidates + 1] = { first = first, id = id }
     end
   end
-  table.sort(candidates)
+  table.sort(candidates, function(a, b) return a.first == b.first and a.id < b.id or a.first < b.first end)
   if #candidates == 0 then
     warn("Нет неразрешённых блоков в этой панели; проверь RESULT."); return
   end
   local target = direction > 0 and candidates[1] or candidates[#candidates]
   if direction > 0 then
-    for _, first in ipairs(candidates) do
-      if first > row then
-        target = first; break
+    for _, candidate in ipairs(candidates) do
+      if candidate.first > row then
+        target = candidate; break
       end
     end
   else
     for i = #candidates, 1, -1 do
-      if candidates[i] < row then
+      if candidates[i].first < row then
         target = candidates[i]; break
       end
     end
   end
-  api.nvim_win_set_cursor(0, { target + 1, 0 })
-  vim.cmd("normal! zz")
-  scroll.align(s, api.nvim_get_current_win())
+  api.nvim_win_set_cursor(0, { target.first + 1, 0 })
+  scroll.navigate(s, target.id)
 end
 
 local function apply_nonconflicting(s)
