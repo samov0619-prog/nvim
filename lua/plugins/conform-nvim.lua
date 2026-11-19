@@ -18,6 +18,7 @@ return {
       formatters_by_ft.sh = { "beautysh" }
       formatters_by_ft.bash = { "beautysh" }
       formatters_by_ft.zsh = { "beautysh" }
+      formatters_by_ft.fish = { "fish_indent" }
       formatters_by_ft.php = { "pint" }
 
       local function formatter(id)
