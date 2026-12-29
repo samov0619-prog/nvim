@@ -41,16 +41,19 @@ restores it. A manually hidden panel stays hidden across context changes.
 ## Progress
 
 Data comes from `~/scratch/mappings-tbl/mapping-progress.json`, in the version-1
-`nvim-keymap-progress` format exported by `mono.html`. The initial file is a copy
-of the user's existing browser export; Neovim never writes progress.
+`nvim-keymap-progress` format exported by `mono.html`. Neovim never writes
+progress. The file is optional while the panel is disabled. Opening the panel
+reads the latest export; if unavailable, the panel itself explains the problem.
 
 After updating progress in the browser:
 
 1. Save the exported JSON as `~/scratch/mappings-tbl/mapping-progress.json`.
-2. Run `:KeymapTrainer reload`. Returning focus to Neovim also reloads the file
-   when the terminal/GUI reports focus events.
+2. Open the panel or run `:KeymapTrainer reload`. While enabled, the panel also
+   reloads on focus return and when Neovim writes the export.
 
-Invalid reloads retain the previous valid catalogue and report a warning.
+Invalid reloads retain the previous valid catalogue. Automatic reloads warn
+once per distinct failure while displaying stale data. An explicit reload
+always reports failure, even with no previous catalogue.
 Context filters use modes, filetypes, repository discovery, LSP/Gitsigns attachment
 and loaded DAP configurations; they do not probe external tools or launch servers.
 The browser's “Согласованные назначения” group is redistributed into actual topics.

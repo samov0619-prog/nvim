@@ -34,7 +34,6 @@ for i = 61, 125 do entry(i, 'insert-' .. i, 'Completion и сниппеты', '�
 entry(126, '␣rd', 'Прочее', 'Открыть/закрыть Mermaid-preview')
 entry(127, '␣rd', 'Прочее', 'Открыть/закрыть Mermaid-preview', nil, 'known')
 entry(128, '␣dl', 'Диагностика', 'Открыть список диагностик (quickfix)', nil, 'known')
-vim.fn.writefile({ vim.json.encode(data) }, path)
 local stderr = {}
 local child = vim.fn.jobstart({ vim.v.progpath, '--embed', '--headless', '-n', '-u', 'NONE', '-i', 'NONE' }, {
   rpc = true, on_stderr = function(_, lines) vim.list_extend(stderr, lines) end,
@@ -114,9 +113,34 @@ local ok, err = xpcall(function()
   ]], root, path)
   lua('require("config.keymap-trainer").refresh()')
   assert(vim.tbl_isempty(snapshot().floats), 'Panel starts hidden')
+  local function focus()
+    lua('vim.api.nvim_exec_autocmds("FocusGained", {})')
+  end
+  focus()
+  focus()
+  assert(lua('return #vim.g.notices') == 0, 'No progress export required at startup or while hidden')
   input('<Space>?')
   wait(function(s) return s.floats['keymap-trainer'] and s.floats['keymap-trainer-controls'] end,
     'Space ? explicitly opens the panel')
+  assert(snapshot().floats['keymap-trainer'].lines[1]:find(path, 1, true), 'Panel explains the missing export')
+  focus()
+  assert(vim.fn.filereadable(path) == 0 and lua('return #vim.g.notices') == 0, 'No automatic export or repeated alert')
+  vim.fn.writefile({ vim.json.encode(data) }, path)
+  focus()
+  wait(function(s) return #s.floats['keymap-trainer'].lines > 1 end, 'Focus loads the new export')
+  local changed = vim.deepcopy(data)
+  changed.mappings.m0.description = 'Updated fixture'
+  vim.fn.writefile({ vim.json.encode(changed) }, path)
+  focus()
+  wait(function(s) return table.concat(s.floats['keymap-trainer'].lines):find('Updated fixture', 1, true) end,
+    'Successful reload must not unregister FocusGained')
+  input('<Space>?')
+  wait(function(s) return s.total == 0 end, 'Close before updating progress')
+  vim.fn.writefile({ vim.json.encode(data) }, path)
+  input('<Space>?')
+  wait(function(s) return s.floats['keymap-trainer']
+    and not table.concat(s.floats['keymap-trainer'].lines):find('Updated fixture', 1, true) end,
+    'Reopening without a focus event reads the latest export')
   assert(vim.tbl_count(snapshot().floats) == 2, 'Joined controls and list, no category tabs')
   local source = lua('return vim.g.source_win')
   assert(snapshot().current == source, 'Opening must not enter either float')
@@ -409,6 +433,9 @@ local ok, err = xpcall(function()
     assert(not m.reload())
     assert(#m.items(m.context()) == count, 'Invalid reload retains previous good catalogue')
   ]], path)
+  focus()
+  focus()
+  assert(lua('return #vim.g.notices') == 1, 'Repeated focus must not repeat the same catalogue warning')
   vim.fn.writefile({ vim.json.encode(data) }, path)
   lua('assert(require("config.keymap-trainer").reload())')
   lua('vim.o.columns, vim.o.lines = 40, 12; vim.api.nvim_exec_autocmds("VimResized", {})')

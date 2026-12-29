@@ -113,10 +113,10 @@ function M.items(ctx, view)
 end
 
 local function load()
-  local ok, data = pcall(function()
-    return vim.json.decode(table.concat(vim.fn.readfile(state.path), '\n'))
-  end)
-  if not ok then return false, 'Не удалось прочитать ' .. state.path end
+  local readable, lines = pcall(vim.fn.readfile, state.path)
+  if not readable then return false, 'Не удалось прочитать ' .. state.path end
+  local ok, data = pcall(vim.json.decode, table.concat(lines, '\n'))
+  if not ok then return false, 'Некорректный JSON: ' .. state.path end
   if type(data) ~= 'table' or data.format ~= 'nvim-keymap-progress' or data.version ~= 1
     or type(data.mappings) ~= 'table' then return false, 'Неизвестный формат JSON' end
   local entries = {}
@@ -257,11 +257,12 @@ function M.refresh()
       break
     end
   end
+  if not state.enabled then close(); return end
   if own(api.nvim_get_current_win()) then return end
   local ctx = M.context()
   if not ctx then close(); return end
   state.source = ctx
-  if not state.enabled or vim.o.columns < 48 or vim.o.lines < 18 then close(); return end
+  if vim.o.columns < 48 or vim.o.lines < 18 then close(); return end
   local base_width = math.min(52, math.max(32, math.floor(vim.o.columns * 0.34)))
   local width = math.min(math.floor(base_width * 1.4 + 0.5), vim.o.columns - 6)
   local items, content, marks = M.items(ctx), {}, {}
@@ -279,7 +280,9 @@ function M.refresh()
       end
     end
   end
-  if #content == 0 then content = { state.error or 'Нет команд для этого режима и фильтра.' } end
+  if #content == 0 then
+    content = { (#state.entries == 0 and state.error) or 'Нет команд для этого режима и фильтра.' }
+  end
   local controls, buttons = { '' }, {}
   local function button(label, action, selected)
     local label_width = vim.fn.strdisplaywidth(label)
@@ -329,9 +332,22 @@ function M.refresh()
 end
 
 local function schedule()
-  if state.pending then return end
+  if not state.enabled or state.pending then return end
   state.pending = true
   vim.schedule(function() state.pending = false; M.refresh() end)
+end
+
+local function read_progress(explicit)
+  local ok, err = load()
+  if not ok then
+    -- With no usable catalogue the panel itself displays the error. If a
+    -- previous catalogue is still visible, warn once that it is stale.
+    if explicit or (#state.entries > 0 and state.error ~= err) then
+      vim.notify('Keymap trainer: ' .. err, vim.log.levels.WARN)
+    end
+    state.error = err
+  end
+  return ok
 end
 
 function M.hide()
@@ -345,6 +361,7 @@ function M.show()
   state.closed_tab = nil
   state.enabled = true
   M.back()
+  read_progress(false)
   M.refresh()
 end
 
@@ -360,11 +377,7 @@ function M.view(view)
 end
 
 function M.reload()
-  local ok, err = load()
-  if not ok then
-    if #state.entries == 0 then state.error = err end
-    vim.notify('Keymap trainer: ' .. err, vim.log.levels.WARN)
-  end
+  local ok = read_progress(true)
   schedule()
   return ok
 end
@@ -375,7 +388,7 @@ function M.setup(opts)
   highlights()
   state.path = opts.path or vim.fn.expand('~/scratch/mappings-tbl/mapping-progress.json')
   state.stopped, state.enabled, state.signature, state.closed_tab = false, false, nil, nil
-  M.reload()
+  state.entries, state.error = {}, nil
   api.nvim_create_user_command('KeymapTrainer', function(args)
     local actions = { toggle = M.toggle, show = M.show, hide = M.hide, reload = M.reload,
       learn = function() M.view('learn') end, known = function() M.view('known') end,
@@ -410,12 +423,13 @@ function M.setup(opts)
     end
     schedule()
   end })
-  api.nvim_create_autocmd('FocusGained', { group = group, callback = M.reload })
-  api.nvim_create_autocmd('BufWritePost', { group = group, callback = function(ev)
-    if api.nvim_buf_get_name(ev.buf) == state.path then M.reload() end
+  api.nvim_create_autocmd({ 'FocusGained', 'BufWritePost' }, { group = group, callback = function(ev)
+    if not state.enabled then return end
+    if ev.event == 'BufWritePost' and api.nvim_buf_get_name(ev.buf) ~= state.path then return end
+    read_progress(false)
+    schedule()
   end })
   api.nvim_create_autocmd('VimLeavePre', { group = group, callback = function() state.stopped = true end })
-  schedule()
 end
 
 return M
