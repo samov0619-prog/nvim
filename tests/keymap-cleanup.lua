@@ -18,18 +18,36 @@ end
 
 dofile(root .. '/lua/config/mapping.lua')
 absent('n', {
-  ' tn', ' tt', ' th', ' tv', ' tx', ' MY', ' my', ' ul', ' uc', ' dl',
+  ' tn', ' tt', ' th', ' tv', ' tx', ' MY', ' my', ' ul', ' uc',
 })
 absent('t', { '<C-[>', '<C-r>' })
 absent('c', { '<C-r>' }) -- Native register insertion must stay unmodified.
 present('n', {
-  ' tc', ' scr', ' gy', ' do', ' dc', ' dg', ' dp', ' dd', ' rd',
+  ' tc', ' scr', ' gy', ' do', ' dc', ' dg', ' dp', ' dd', ' dl', ' rd',
   ' y', ' p', ' cf', ' cx', ' j', ' k', '<C-Space>', '<C-Backspace>', ' fp',
 })
 present('x', { ' gy', ' y', ' p', ' j', ' k' })
 local window_keys = vim.uv.os_uname().sysname == 'Darwin'
     and { '˙', '∆', '˚', '¬' } or { '<A-h>', '<A-j>', '<A-k>', '<A-l>' }
 for _, mode in ipairs({ 'n', 'i', 't' }) do present(mode, window_keys) end
+
+local source = vim.api.nvim_get_current_buf()
+local other = vim.api.nvim_create_buf(true, false)
+local diagnostic_ns = vim.api.nvim_create_namespace('keymap-cleanup-diagnostics')
+for _, buf in ipairs({ source, other }) do
+  vim.diagnostic.set(diagnostic_ns, buf, { { lnum = 0, col = 0, message = 'Fixture diagnostic ' .. buf } })
+end
+vim.fn.maparg(' dl', 'n', false, true).callback()
+assert(vim.bo.buftype == 'quickfix', 'dl opens the diagnostic quickfix list')
+local diagnostics = vim.fn.getqflist()
+assert(#diagnostics == 2, 'dl includes diagnostics from all buffers')
+local buffers = {}
+for _, item in ipairs(diagnostics) do buffers[item.bufnr] = true end
+assert(buffers[source] and buffers[other], 'dl preserves diagnostic source buffers')
+vim.cmd.cclose()
+vim.diagnostic.reset(diagnostic_ns)
+vim.api.nvim_buf_delete(other, { force = true })
+print('PASS: Space dl opens all-buffer diagnostics in quickfix')
 
 local calls = {}
 local function action(name)
@@ -186,7 +204,7 @@ assert(vim.fn.filereadable(root .. '/lua/plugins/zk-nvim.lua') == 0, 'Remove Zk 
 
 -- A complete shortcut must not be a prefix of another map, globally or locally.
 for mode, targets in pairs({
-  n = { ' gs', ' hp', ' gm', ' gp', ' gg', ' gO', ' gu', ' z', ' Z' },
+  n = { ' gs', ' hp', ' gm', ' gp', ' gg', ' gO', ' gu', ' z', ' Z', ' dl' },
   x = { ' z' }, s = { ' z' },
 }) do
   for _, keys in ipairs(targets) do
