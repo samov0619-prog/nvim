@@ -33,6 +33,7 @@ for i = 20, 60 do entry(i, 'fixture-' .. i, 'Редактирование', 'Т�
 for i = 61, 125 do entry(i, 'insert-' .. i, 'Completion и сниппеты', 'Подсказка ввода ' .. i, { 'I' }) end
 entry(126, '␣rd', 'Прочее', 'Открыть/закрыть Mermaid-preview')
 entry(127, '␣rd', 'Прочее', 'Открыть/закрыть Mermaid-preview', nil, 'known')
+entry(128, '␣dl', 'Диагностика', 'Открыть список диагностик (quickfix)', nil, 'known')
 vim.fn.writefile({ vim.json.encode(data) }, path)
 local stderr = {}
 local child = vim.fn.jobstart({ vim.v.progpath, '--embed', '--headless', '-n', '-u', 'NONE', '-i', 'NONE' }, {
@@ -169,6 +170,7 @@ local ok, err = xpcall(function()
     assert(contains('␣gO') and contains('␣gs'), 'Repository Git + learning status')
     assert(not contains('␣hp') and not contains('␣lgd') and not contains('␣dc'), 'Attachment/diff restrictions')
     assert(not contains('yss + обрамление') and contains('yss + обрамление', 'known'), 'Known view excludes both learning states')
+    assert(not contains('␣dl') and contains('␣dl', 'known'), 'Diagnostic list belongs in the known view without LSP')
     for _, ft in ipairs({ 'markdown', 'mermaid', 'lua' }) do
       ctx.ft = ft
       assert(not contains('␣rd') and not contains('␣rd', 'known'), 'Mermaid has its own hints in both progress views')
@@ -244,9 +246,13 @@ local ok, err = xpcall(function()
   click('[Учить ⇄]')
   wait(function(s) return table.concat(s.floats['keymap-trainer'].lines, '\n'):find('yss + обрамление', 1, true) end,
     'Known filter is mouse-selectable')
+  assert(table.concat(snapshot().floats['keymap-trainer'].lines, '\n'):find('␣dl', 1, true),
+    'Known panel renders the restored diagnostic list shortcut')
   click('[Помню ⇄]')
   wait(function(s) return not table.concat(s.floats['keymap-trainer'].lines, '\n'):find('yss + обрамление', 1, true) end,
     'Learning filter restored')
+  assert(not table.concat(snapshot().floats['keymap-trainer'].lines, '\n'):find('␣dl', 1, true),
+    'Learning panel excludes the already-known diagnostic list shortcut')
   print('PASS: grouped single column, adaptive height, fixed progress switch, native scrolling and focus safety.')
 
   local first_tab = snapshot().tab
