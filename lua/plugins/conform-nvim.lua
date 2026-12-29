@@ -10,6 +10,7 @@ return {
       local formatters_by_ft = {}
       for ft in pairs(tools.format_filetypes) do formatters_by_ft[ft] = select_formatter end
       formatters_by_ft.python = select_formatter
+      formatters_by_ft.c = { "clang-format" }
       formatters_by_ft.rust = function(bufnr)
         local selected = select_formatter(bufnr)
         selected.lsp_format = "never"

@@ -81,6 +81,12 @@ return {
         },
       })
 
+      vim.lsp.config("clangd", {
+        -- clangd embeds clang-tidy and reads the project's .clang-tidy.
+        -- Keep diagnostics/fixes in LSP instead of running a duplicate CLI linter.
+        cmd = { "clangd", "--clang-tidy" },
+      })
+
       vim.lsp.config("rust_analyzer", {
         cmd = function(dispatchers, config)
           local rust = require("config.code-rust")
@@ -328,6 +334,7 @@ return {
       vim.lsp.enable({
         "gopls",
         "basedpyright",
+        "clangd",
         "rust_analyzer",
         "bashls",
         "hyprls",

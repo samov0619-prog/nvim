@@ -35,6 +35,7 @@ return {
           ensure_installed = {
             "bashls",
             "basedpyright",
+            "clangd",
             "cssls",
             "css_variables",
             "cssmodules_ls",
@@ -76,6 +77,7 @@ return {
           "js-debug-adapter",
           "yamllint",
           "ruff",
+          "clang-format",
           "stylelint-language-server",
         },
         run_on_start = true,
