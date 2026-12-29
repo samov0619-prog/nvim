@@ -10,7 +10,8 @@ for _, plugin in ipairs({ 'sonokai', 'statuscol.nvim' }) do
 end
 vim.o.termguicolors = true
 require('config')
-require('config.theme').setup('dark', 'preview')
+vim.o.background = 'dark'
+require('config.theme').setup()
 require('config.mapping')
 require('statuscol').setup(require('plugins.statuscol-nvim')[1].opts())
 
@@ -49,8 +50,8 @@ local function map(key, action)
 end
 map('1', '<cmd>ThemeProfile baseline<CR>')
 map('3', '<cmd>ThemeProfile candidate<CR>')
-map('l', function() require('config.theme').set_mode('light') end)
-map('h', function() require('config.theme').set_mode('dark') end)
+map('l', function() vim.o.background = 'light' end)
+map('h', function() vim.o.background = 'dark' end)
 map('b', function()
   broken = not broken
   vim.bo.modifiable = true

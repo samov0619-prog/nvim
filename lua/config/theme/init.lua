@@ -2,7 +2,7 @@ local M = {}
 local api = vim.api
 local palettes = require('config.theme.palettes')
 local display = require('config.diagnostic-display')
-local profile, mode
+local profile
 
 local function highlights()
   -- Restore normal cursor styling even if Sonokai was reloaded from a diff.
@@ -16,7 +16,7 @@ local function highlights()
     set_hl('CurrentWord', palette.none, palette.bg2)
   end
 
-  local ui = palettes[mode]
+  local ui = palettes[vim.o.background]
   api.nvim_set_hl(0, 'MiniIndentscopeSymbol', { fg = ui.indent })
   api.nvim_set_hl(0, 'MiniIndentscopeSymbolOff', { fg = palettes.indent_off })
   api.nvim_set_hl(0, 'IndentLineCurrent', { fg = palettes.indent_line })
@@ -26,12 +26,6 @@ local function highlights()
     api.nvim_set_hl(0, 'DiagnosticUnderlineError', { sp = ui.error, undercurl = true })
     api.nvim_set_hl(0, 'SpellBad', { sp = ui.spelling, underdotted = true })
   end
-end
-
-function M.set_mode(value)
-  if value == mode or (value ~= 'dark' and value ~= 'light') then return end
-  mode = value
-  vim.cmd.colorscheme('sonokai')
 end
 
 local function select_profile(value)
@@ -44,18 +38,19 @@ local function select_profile(value)
   display.apply(profile)
 end
 
-function M.setup(initial_mode, source)
-  mode = initial_mode == 'light' and 'light' or 'dark'
+function M.setup()
   vim.g.sonokai_enable_italic = true
   local group = api.nvim_create_augroup('UserSonokai', { clear = true })
+  -- The TUI detects Kitty's background and reloads the colorscheme on changes.
+  -- Read it on each load; explicitly setting it at startup can disable detection.
   api.nvim_create_autocmd('ColorSchemePre', {
     group = group, pattern = 'sonokai',
-    callback = function() vim.g.sonokai_colors_override = palettes.sonokai(mode, profile) end,
+    callback = function() vim.g.sonokai_colors_override = palettes.sonokai(vim.o.background, profile) end,
   })
   api.nvim_create_autocmd('ColorScheme', { group = group, pattern = 'sonokai', callback = highlights })
   api.nvim_create_user_command('ThemeProfile', function(cmd)
     if cmd.args ~= '' then select_profile(cmd.args) end
-    print(('Sonokai: %s / %s (%s)'):format(profile, mode, source or 'current_theme'))
+    print(('Sonokai: %s / background=%s'):format(profile, vim.o.background))
   end, { nargs = '?', complete = function() return { 'baseline', 'candidate' } end })
   profile = vim.g.theme_profile == 'baseline' and 'baseline' or 'candidate'
   vim.cmd.colorscheme('sonokai')

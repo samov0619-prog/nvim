@@ -67,7 +67,7 @@ M.statusline = {
   author = '#888888', session = 'grey', no_session = 'black',
 }
 
--- The file-driven light palette can render while 'background' still says dark.
+-- Match the actual surface even for a manually overridden palette.
 function M.is_light()
   local bg = vim.api.nvim_get_hl(0, { name = 'Normal', link = false }).bg
   if not bg then return vim.o.background == 'light' end

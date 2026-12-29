@@ -6,8 +6,8 @@ plugin setup. No plugin files or Neovim APIs are patched/intercepted.
 
 Borders keep a neutral Comment foreground and match the content background.
 FzfLua alone uses Normal's foreground on light surfaces for a stronger outline;
-the actual RGB background is checked because the custom light Sonokai palette
-can still report `background=dark`. Its dark outline remains Comment-coloured.
+it checks the actual RGB background even for manual palette overrides.
+Its dark outline remains Comment-coloured.
 Regular floats use NormalFloat; FzfLua and UFO retain their Normal background;
 Blink's menu retains Pmenu. Colours refresh on ColorScheme, including the
 modified-buffer warning colour in MiniFiles. Trainer controls and list retain

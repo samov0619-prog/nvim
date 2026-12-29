@@ -80,8 +80,14 @@ local function snapshot(mode)
   return syntax
 end
 
+local reloads = 0
+api.nvim_create_autocmd('ColorScheme', { pattern = 'sonokai', callback = function() reloads = reloads + 1 end })
 for _, mode in ipairs({ 'light', 'dark' }) do
+  local before = reloads
   key(mode == 'light' and 'l' or 'h')
+  assert(reloads == before + 1 and vim.o.background == mode, 'One native colorscheme reload per mode change')
+  assert(hl('Normal').bg == (mode == 'dark' and 0x0a0a0a or 0xffffff), 'Switch without reselecting a profile')
+  assert(vim.deep_equal(quiet, decorations()))
   key('1')
   local syntax = snapshot(mode)
   assert(decorations().DiagnosticUnderlineWarn and decorations()[7])
@@ -91,6 +97,13 @@ for _, mode in ipairs({ 'light', 'dark' }) do
   for name, attrs in pairs(syntax) do assert(vim.deep_equal(attrs, hl(name)), name) end
   assert(vim.deep_equal(quiet, decorations()))
 end
+key('1')
+key('l')
+assert(hl('Normal').bg == 0xffffff)
+vim.cmd.colorscheme('sonokai')
+key('h')
+assert(hl('Normal').bg == 0x2c2e34 and decorations().DiagnosticUnderlineWarn, 'Native changes retain baseline')
+key('3')
 assert(vim.deep_equal(issues, vim.diagnostic.get(0)))
 
 local review = require('config.code-review')

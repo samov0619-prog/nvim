@@ -1,8 +1,8 @@
 # Theme and visual clarity plan
 
-Status (2026-12-29): first visual pass on `theme-clarity`. The user selected
-Near Black and explicitly enabled `candidate` by default after a Kitty trial.
-The Kitty configuration handoff and native OS switching remain separate work.
+Status (2026-12-30): the user applied Kitty settings on Linux and macOS and
+accepted the new default in real projects and plugins. Keep the current light
+palette. Native terminal switching is implemented; see stage 3 for coverage.
 
 ## Current controls
 
@@ -16,12 +16,14 @@ The Kitty configuration handoff and native OS switching remain separate work.
   opens details. End-of-line `¬` stays visible.
 - `lua/config/theme/palettes.lua` owns Sonokai overrides and local UI colors;
   `lua/config/theme/init.lua` applies profiles and groups. Diagnostic visibility
-  lives in `lua/config/diagnostic-display.lua`. `lua/plugins/themes.lua` still
-  follows `current_theme` until the native Kitty integration is validated.
+  lives in `lua/config/diagnostic-display.lua`. Kitty selects the terminal
+  background; Neovim's TUI detects it on startup and on changes. `ColorSchemePre`
+  reads `vim.o.background` on each Sonokai load. No extra detector or mode file
+  is needed by Neovim. Avoid setting `background` explicitly in startup config.
 - See `tests/fixtures/theme/README.md` for the isolated visual check and samples.
   The selected Kitty settings are **12 pt, 120% cell height, 4 pt padding**.
   Linux keeps NotoSansM Nerd Font Mono and its symbol maps; the standalone Mac
-  config keeps Noto Sans Mono. The trial used overrides, not a deployment.
+  config keeps Noto Sans Mono. The user deployed the settings separately.
 
 ## Goal and agreed direction
 
@@ -174,14 +176,13 @@ Any discrepancy is explained and fixed before aesthetic changes.
 
 ### 3. Use native Kitty-driven light/dark switching
 
-- [ ] Verify Kitty's existing automatic light/dark theme files and desktop-mode
+- [x] Verify Kitty's existing automatic light/dark theme files and desktop-mode
   integration independently on Linux and macOS; use the installed versions.
-- [ ] Let Neovim's native terminal notifications and background query drive
+- [x] Let Neovim's native terminal notifications and background query drive
   `background`, which reloads Sonokai with the selected profile's palette.
-- [ ] Remove the per-Neovim `dark-notify`/theme-file watcher path only after the
-  native chain passes live acceptance. Do not remove the shared theme file or
-  system scripts used by other applications.
-- [ ] Make `background` reflect the actual light/dark palette. Retain existing
+- [x] Retire the per-Neovim `dark-notify`/theme-file watcher after confirming
+  native terminal signals. Preserve the shared system file and scripts.
+- [x] Make `background` reflect the actual light/dark palette. Retain existing
   defensive appearance fixes until their behavior is verified in the new path.
 - [ ] Handle startup and an ordinary colorscheme reload consistently, with no
   stuck mode, duplicate reload storm or plugin-specific stale surfaces.
@@ -189,6 +190,15 @@ Any discrepancy is explained and fixed before aesthetic changes.
 Gate: startup in either mode and repeated OS dark/light transitions work for both
 profiles on the target systems, including from an open diff/merge/picker view.
 Terminal protocol support alone does not count as a live integration test.
+
+Evidence: the user confirmed macOS light startup and `:set background?` tracking
+both OS transitions with the preceding config. On Linux, isolated Kitty 0.49.1
+with Neovim 0.12.4 and the new theme wiring passed both initial colors and
+round trips in both profiles (including `diff`), one reload per transition.
+This exercised Kitty `set-colors`, not an automated desktop preference change.
+After syncing, check the normal configuration in a fresh process on both systems:
+switch the OS theme and back, run `:ThemeProfile` after each switch, and verify
+the reported mode and visible backgrounds agree, including in an open plugin.
 
 ### 4. Establish a quieter diagnostic hierarchy
 
@@ -347,5 +357,7 @@ the view. Verify return to an ordinary buffer as well as the plugin view itself.
   of `tests/markdown.lua`. Verified configured lualine's normal section on
   profile/mode changes with its Obsession dependency loaded. Checked syntax
   parsing and highlight captures on the 11 additional samples, not real LSP.
-- [ ] Complete live plugin checks, cross-platform screenshots, remaining
-  languages, real project diagnostics and native Kitty-driven switching.
+- [x] User accepted project and plugin appearance and applied Kitty settings on
+  both devices. Further light palette changes are deferred by request.
+- [ ] Confirm full-session OS switching with the updated configuration on both
+  systems. The visual trial did not cover every individual matrix cell.
