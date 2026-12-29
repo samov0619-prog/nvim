@@ -26,11 +26,8 @@ local api, fn = vim.api, vim.fn
 ---@field dirty integer
 ---@field error? string
 
--- State --
----@type table<string, SwapDiffBuffer>
-
 -- Queue of files to process (for sessions)
-local recovery_tab = nil
+local recovery = nil
 local file_queue = {}
 local processing = false
 
@@ -105,33 +102,32 @@ local function find_swap_buffers()
   return buffers
 end
 
+local function remove_file(path)
+  local removed, err, code = vim.uv.fs_unlink(path)
+  if not removed and code ~= 'ENOENT' then
+    vim.notify('SwapDiff: ' .. err, vim.log.levels.WARN)
+    return false
+  end
+  return true, removed
+end
+
 ---Clean up a single swap buffer (delete temp file, swap file, buffer)
 ---@param bufnr integer
 local function cleanup_swap_buffer(bufnr)
   local meta = get_swap_meta(bufnr)
-  if not meta then return end
-
-  -- Delete temporary recovered file
-  local tmp_path = api.nvim_buf_get_name(bufnr)
-  if tmp_path and tmp_path ~= '' and fn.filereadable(tmp_path) == 1 then
-    local ok, err = pcall(fn.delete, tmp_path)
-    if not ok then
-      vim.notify('Failed to delete temp file: ' .. tostring(err), vim.log.levels.WARN)
-    end
+  if not meta then return false end
+  -- Never treat a new buffer name (e.g. after :saveas) as our temporary file.
+  if api.nvim_buf_get_name(bufnr) ~= meta.tmpfile or vim.bo[bufnr].modified then
+    vim.notify('SwapDiff: recovered buffer was renamed or edited; keeping it and its swap', vim.log.levels.WARN)
+    return false
   end
-
-  -- Delete original swap file
-  if meta.swappath and fn.filereadable(meta.swappath) == 1 then
-    local ok, err = pcall(fn.delete, meta.swappath)
-    if not ok then
-      vim.notify('Failed to delete swap file: ' .. tostring(err), vim.log.levels.WARN)
-    end
-  end
+  if not remove_file(meta.swappath) or not remove_file(meta.tmpfile) then return false end
 
   -- Force delete buffer
   if api.nvim_buf_is_valid(bufnr) then
     api.nvim_buf_delete(bufnr, { force = true })
   end
+  return true
 end
 
 ---Turn off diff mode for all windows with swap buffers
@@ -149,18 +145,19 @@ local function turn_off_current_tab_diff_mode()
   end
 end
 
----Clean up all swap buffers in scope
----@return integer count Number of cleaned buffers
-local function cleanup_all_swap_buffers()
-  turn_off_current_tab_diff_mode()
-
+---Clean up the current recovery only.
+---@return integer? count Number of cleaned buffers, or nil if cleanup failed
+local function cleanup_all_swap_buffers(original)
   local swap_buffers = find_swap_buffers()
-  local count = #swap_buffers
-
+  local count = 0
   for _, bufnr in ipairs(swap_buffers) do
-    cleanup_swap_buffer(bufnr)
+    local meta = get_swap_meta(bufnr)
+    if meta and meta.original_bufnr == original then
+      if not cleanup_swap_buffer(bufnr) then return nil end
+      count = count + 1
+    end
   end
-
+  turn_off_current_tab_diff_mode()
   return count
 end
 
@@ -235,7 +232,7 @@ local function recover_swapfile(swapfile, callback)
     '--headless',
     '-n',
     '-r',
-    string.format('+w! %s', tmpfile),
+    string.format('+w! %s', fn.fnameescape(tmpfile)),
     '+q!',
     swapfile.swappath,
   }
@@ -265,17 +262,6 @@ local function recover_swapfile(swapfile, callback)
   end
 end
 
----Create recovery tab with original file
----@param pending SwapDiffBuffer
----@return integer main_buf, integer main_win
-local function create_recovery_tab(pending)
-  vim.cmd.tabnew(pending.relfile)
-  local main_win = api.nvim_get_current_win()
-  local main_buf = api.nvim_get_current_buf()
-  recovery_tab = api.nvim_get_current_tabpage()
-  return main_buf, main_win
-end
-
 ---Create diff split for recovered swap file
 ---@param tmpfile string
 ---@param pending SwapDiffBuffer
@@ -293,14 +279,13 @@ local function create_diff_split(tmpfile, pending, swapfile, main_buf)
     api.nvim_buf_set_var(bufnr, 'swapdiff_meta', {
       relfile = pending.relfile,
       absfile = pending.absfile,
+      tmpfile = tmpfile,
       swappath = swapfile.swappath,
       original_bufnr = main_buf
     })
   end)
 
-  if not ok and fn.filereadable(tmpfile) == 1 then
-    pcall(fn.delete, tmpfile)
-  end
+  if not ok then remove_file(tmpfile) end
 
   return ok
 end
@@ -309,10 +294,11 @@ end
 ---@param recovered integer
 ---@param failed integer
 ---@param total integer
----@param main_win integer
-local function show_recovery_summary(recovered, failed, total, main_win)
+---@param session table
+local function show_recovery_summary(recovered, failed, total, session)
   vim.schedule(function()
-    api.nvim_set_current_win(main_win)
+    if recovery ~= session or api.nvim_get_current_tabpage() ~= session.tab then return end
+    if api.nvim_win_is_valid(session.win) then api.nvim_set_current_win(session.win) end
     local msg = string.format('Recovery complete: %d/%d swapfiles processed', recovered, total)
 
     if failed > 0 then
@@ -327,17 +313,27 @@ end
 ---Open recovery interface
 ---@param pending SwapDiffBuffer
 local function start_recovery(pending)
-  local main_buf, main_win = create_recovery_tab(pending)
-
+  vim.cmd.tabnew(pending.absfile)
+  local session = {
+    tab = api.nvim_get_current_tabpage(), buf = api.nvim_get_current_buf(), win = api.nvim_get_current_win(),
+    file = pending.absfile, remaining = #pending.swapinfos,
+  }
+  recovery = session
   local stats = { recovered = 0, failed = 0, total = #pending.swapinfos }
-  local pending_recoveries = stats.total
-
 
   -- Process all swapfiles
   for _, swapfile in ipairs(pending.swapinfos) do
     recover_swapfile(swapfile, function(tmpfile, error_msg)
+      if recovery ~= session or not api.nvim_win_is_valid(session.win)
+          or api.nvim_win_get_buf(session.win) ~= session.buf then
+        if tmpfile then remove_file(tmpfile) end
+        session.remaining = session.remaining - 1
+        return
+      end
       if tmpfile then
-        if create_diff_split(tmpfile, pending, swapfile, main_buf) then
+        if api.nvim_win_call(session.win, function()
+          return create_diff_split(tmpfile, pending, swapfile, session.buf)
+        end) then
           stats.recovered = stats.recovered + 1
         else
           stats.failed = stats.failed + 1
@@ -350,9 +346,9 @@ local function start_recovery(pending)
       end
 
       -- Check if all recoveries completed
-      pending_recoveries = pending_recoveries - 1
-      if pending_recoveries == 0 then
-        show_recovery_summary(stats.recovered, stats.failed, stats.total, main_win)
+      session.remaining = session.remaining - 1
+      if session.remaining == 0 then
+        show_recovery_summary(stats.recovered, stats.failed, stats.total, session)
       end
     end)
   end
@@ -362,12 +358,49 @@ local function complete_processing()
   vim.api.nvim_exec_autocmds('User', { pattern = 'SwapDiffProcessComplete' })
 end
 
+-- Both save commands must confirm a successful write before deleting anything.
+local function save_recovery(original, swap)
+  local session = recovery
+  if not session or api.nvim_get_current_tabpage() ~= session.tab or session.buf ~= original
+      or not api.nvim_buf_is_loaded(original) or api.nvim_buf_get_name(original) ~= session.file then
+    return vim.notify('SwapDiff: original recovery buffer not available', vim.log.levels.ERROR)
+  end
+  if session.remaining > 0 then
+    return vim.notify('SwapDiff: recovery is still in progress', vim.log.levels.WARN)
+  end
+  local win = find_buffer_windows_in_tab(original)
+  if not win or not vim.bo[original].modifiable or vim.bo[original].readonly then
+    return vim.notify('SwapDiff: original window missing or buffer not writable', vim.log.levels.WARN)
+  end
+  local ok, err = pcall(function()
+    if swap then
+      local lines = api.nvim_buf_get_lines(swap, 0, -1, false)
+      api.nvim_buf_set_lines(original, 0, -1, false, lines)
+      api.nvim_set_current_win(win)
+    end
+    api.nvim_buf_call(original, function() vim.cmd.write() end)
+  end)
+  if not ok then
+    return vim.notify('SwapDiff: failed to save file: ' .. tostring(err), vim.log.levels.ERROR)
+  end
+  -- Write handlers can change the buffer or switch tabs.
+  if recovery ~= session or api.nvim_get_current_tabpage() ~= session.tab
+      or not api.nvim_buf_is_loaded(original) or api.nvim_buf_get_name(original) ~= session.file
+      or vim.bo[original].modified then
+    return vim.notify('SwapDiff: recovery changed during write; keeping swap files', vim.log.levels.WARN)
+  end
+  local count = cleanup_all_swap_buffers(original)
+  if not count or recovery ~= session or api.nvim_get_current_tabpage() ~= session.tab then return end
+  vim.cmd.tabclose()
+  local action = swap and 'Applied swap to original' or 'Saved original file'
+  vim.notify(string.format('%s and cleaned up %d swap buffer(s)', action, count))
+end
+
 local function delete_swaps(pending)
   local count = 0
   for _, info in ipairs(pending.swapinfos) do
-    if fn.filereadable(info.swappath) == 1 and pcall(fn.delete, info.swappath) then
-      count = count + 1
-    end
+    local _, removed = remove_file(info.swappath)
+    if removed then count = count + 1 end
   end
   vim.notify('Deleted ' .. count .. ' swapfiles')
 end
@@ -483,8 +516,8 @@ function M.setup()
   api.nvim_create_autocmd('TabClosed', {
     group = grp,
     callback = function()
-      if recovery_tab and not api.nvim_tabpage_is_valid(recovery_tab) then
-        recovery_tab = nil
+      if recovery and not api.nvim_tabpage_is_valid(recovery.tab) then
+        recovery = nil
         complete_processing()
       end
     end,
@@ -511,8 +544,9 @@ function M.setup()
       return vim.notify('Error: not a swap diff buffer', vim.log.levels.ERROR)
     end
 
-    cleanup_swap_buffer(bufnr)
-    vim.notify('Deleted swap buffer and file: ' .. (meta.swappath or 'unknown'))
+    if cleanup_swap_buffer(bufnr) then
+      vim.notify('Deleted swap buffer and file: ' .. meta.swappath)
+    end
   end, {
     nargs = "?",
     complete = completion,
@@ -529,38 +563,7 @@ function M.setup()
       return vim.notify('Error: not a swap diff buffer', vim.log.levels.ERROR)
     end
 
-    local original_bufnr = meta.original_bufnr;
-    if not original_bufnr then
-      return vim.notify('Original buffer not available', vim.log.levels.ERROR)
-    end
-
-    local orig_win = find_buffer_windows_in_tab(original_bufnr)
-    if not orig_win then
-      return vim.notify('Original window not found', vim.log.levels.ERROR)
-    end
-
-    -- Switch to original buffer
-    -- Основная логика - если что-то пойдет не так, pcall поймает
-    local success, err = pcall(function()
-      local swap_lines = api.nvim_buf_get_lines(current_bufnr, 0, -1, false)
-      api.nvim_buf_set_lines(original_bufnr, 0, -1, false, swap_lines)
-      api.nvim_set_current_win(orig_win)
-
-      if not vim.bo[original_bufnr].modifiable then
-        vim.notify('Warning: original buffer is not modifiable', vim.log.levels.WARN)
-        return
-      end
-      vim.cmd('write')
-    end)
-
-    if not success then
-      return vim.notify('Error applying changes: ' .. (err or 'unknown'), vim.log.levels.ERROR)
-    end
-
-    local count = cleanup_all_swap_buffers()
-    vim.cmd('tabclose')
-    complete_processing()
-    vim.notify(string.format('Applied swap to original and cleaned up %d swap buffer(s)', count))
+    save_recovery(meta.original_bufnr, current_bufnr)
   end, {
     desc = 'Apply swap from current diff-buffer to original and cleanup all',
     force = true,
@@ -568,30 +571,7 @@ function M.setup()
 
   -- SwapDiffSaveMerge command
   vim.api.nvim_create_user_command('SwapDiffSaveMerge', function()
-    local original_bufnr = get_original_buffnr();
-
-    if not original_bufnr or not api.nvim_buf_is_loaded(original_bufnr) then
-      return vim.notify('Original buffer not loaded', vim.log.levels.ERROR)
-    end
-    -- Save merged original
-    local success, err = pcall(function()
-      api.nvim_buf_call(original_bufnr, function()
-        if not vim.bo.modifiable then
-          vim.notify('Warning: buffer is not modifiable', vim.log.levels.WARN)
-          return
-        end
-        vim.cmd('write')
-      end)
-    end)
-
-    if not success then
-      return vim.notify('Failed to save file: ' .. (err or 'unknown error'), vim.log.levels.ERROR)
-    end
-
-    local count = cleanup_all_swap_buffers()
-    vim.cmd('tabclose')
-    complete_processing()
-    vim.notify(string.format('Saved original file and cleaned up %d swap buffer(s)', count))
+    save_recovery(get_original_buffnr())
   end, {
     desc = 'Save original file with merged changes and cleanup all swap buffers',
     force = true,
