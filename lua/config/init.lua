@@ -7,7 +7,8 @@ local os_name = vim.uv.os_uname().sysname
 if os_name == "Darwin" then
   vim.opt.shell = '/bin/zsh'
 else
-  vim.opt.shell = '/usr/bin/fish'
+  local fish = vim.fn.exepath('fish')
+  if fish ~= '' then vim.opt.shell = fish end
 end
 -- ENV --
 vim.env.NVIM_CFG = vim.fn.stdpath("config")
