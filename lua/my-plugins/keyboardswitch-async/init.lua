@@ -176,9 +176,14 @@ function M.setup(opts)
 
   -- === MACOS: Find US layout variation ===
   local user_us_layout_variation = nil
-  local user_layouts = vim.fn.systemlist('issw -l')
+  local user_layouts
 
   if is_macos then
+    -- Resolve before registering events: the first focus/insert transition
+    -- already needs both layouts. Keep zsh lookup for shell-only PATH setups.
+    local issw = vim.fn.exepath('issw')
+    user_layouts = vim.fn.systemlist(issw ~= '' and { issw, '-l' } or 'issw -l')
+
     -- Find the used US layout (ABC, US, etc.)
     for _, value in ipairs(user_layouts) do
       if value:match('ABC') or value:match('US') then
