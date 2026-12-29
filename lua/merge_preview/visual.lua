@@ -2,19 +2,15 @@ local M = {}
 
 local function colors()
   local api = vim.api
-  local bg = api.nvim_get_hl(0, { name = "Normal", link = false }).bg
-  local light = vim.o.background == "light"
-  if bg then
-    local r, g, b = math.floor(bg / 65536), math.floor(bg / 256) % 256, bg % 256
-    light = (299 * r + 587 * g + 114 * b) / 1000 > 128
-  end
+  local palettes = require("config.theme.palettes")
+  local ui = palettes.current()
   -- Separate line and character layers, computed against BASE for each pane.
-  api.nvim_set_hl(0, "MergePreviewLine", { bg = light and "#EEF1F7" or "#303844" })
-  api.nvim_set_hl(0, "MergePreviewText", { bg = light and "#B8CCE6" or "#4A617D" })
-  for _, item in ipairs({ { "Pending", "DiagnosticWarn", "#C99B39" }, { "Resolved", "DiagnosticOk", "#70A85A" } }) do
-    local source = api.nvim_get_hl(0, { name = item[2], link = false })
-    api.nvim_set_hl(0, "MergePreview" .. item[1] .. "Focus", {
-      fg = source.fg or item[3], bg = light and "#DFEAF8" or "#29394D", bold = true,
+  api.nvim_set_hl(0, "MergePreviewLine", { bg = ui.diff.DiffChange })
+  api.nvim_set_hl(0, "MergePreviewText", { bg = ui.diff.DiffText })
+  for state, group in pairs({ Pending = "DiagnosticWarn", Resolved = "DiagnosticOk" }) do
+    local source = api.nvim_get_hl(0, { name = group, link = false })
+    api.nvim_set_hl(0, "MergePreview" .. state .. "Focus", {
+      fg = source.fg or palettes.merge_fallback[state], bg = ui.merge_focus, bold = true,
     })
   end
 end

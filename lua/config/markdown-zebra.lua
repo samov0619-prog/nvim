@@ -3,7 +3,7 @@ local highlight = 'RenderMarkdownTableStripe'
 
 local function set_highlight()
   local normal = vim.api.nvim_get_hl(0, { name = 'Normal', link = false })
-  local dark = vim.o.background == 'dark'
+  local dark = not require('config.theme.palettes').is_light()
   local bg = normal.bg or (dark and 0x202020 or 0xffffff)
   local target = dark and 255 or 0
   local function channel(shift)

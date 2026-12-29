@@ -46,7 +46,7 @@ function M.setup()
   local function highlight()
     api.nvim_set_hl(0, 'CompletionAvailable', {
       underline = true,
-      sp = vim.o.background == 'light' and '#008b8b' or '#56d4dd',
+      sp = require('config.theme.palettes').current().completion,
     })
   end
   highlight()

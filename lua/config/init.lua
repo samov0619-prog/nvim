@@ -118,15 +118,6 @@ vim.api.nvim_create_autocmd('TermOpen', {
   end,
 })
 
--- DIAGNOSTIC --
-vim.diagnostic.config({
-  virtual_text = true,     -- Включаем виртуальный текст
-  signs = true,            -- Включаем значки на полях
-  underline = true,        -- Подчёркиваем проблемные участки
-  update_in_insert = false, -- Не обновлять диагностику в режиме вставки
-  severity_sort = false,   -- Не сортировать диагностику по уровню серьёзности
-})
-
 --AUTOCMDS--
 vim.api.nvim_create_user_command('Restart', function()
   vim.fn.system('hyprctl dispatch exec "kitty nvim" &')

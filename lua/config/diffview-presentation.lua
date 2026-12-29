@@ -9,18 +9,10 @@ local aliases = {}
 for _, name in ipairs(groups) do aliases[name] = "UserDiffview" .. name end
 
 local function set_colors()
-  local bg = vim.api.nvim_get_hl(0, { name = "Normal", link = false }).bg
-  local light = vim.o.background == "light"
-  if bg then
-    local r, g, b = math.floor(bg / 65536), math.floor(bg / 256) % 256, bg % 256
-    light = (r * 299 + g * 587 + b * 114) / 1000 > 128
-  end
-  local colors = light
-      and { "#E6F2E6", "#EEF1F7", "#B8CCE6", "#B8DEB8", "#F5F5F5", "#F0F0F0" }
-      or { "#2E3D32", "#303844", "#4A617D", "#3E5B43", "#292B30", "#33353F" }
-  for i, name in ipairs(groups) do
+  local colors = require("config.theme.palettes").current().diff
+  for _, name in ipairs(groups) do
     -- Background only, so syntax foregrounds remain readable.
-    vim.api.nvim_set_hl(0, aliases[name], { bg = colors[i] })
+    vim.api.nvim_set_hl(0, aliases[name], { bg = colors[name] })
   end
 end
 

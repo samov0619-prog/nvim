@@ -88,6 +88,9 @@ vim.keymap.set(
   end,
   described(opts, "toggle diagnostics")
 )
+vim.keymap.set("n", "<leader>dw", function()
+  require("config.diagnostic-display").toggle_warnings()
+end, described(opts, "toggle inline warning text"))
 
 -- MERMAID -- (load the viewer only on demand)
 vim.keymap.set('n', '<leader>rd', function()

@@ -30,8 +30,7 @@ assert(background('UserFloatNormalBorder') == background('Normal'), 'Fzf/UFO ret
 local dark_border = api.nvim_get_hl(0, { name = 'UserFzfBorder', link = false })
 assert(dark_border.fg == api.nvim_get_hl(0, { name = 'Comment', link = false }).fg, 'Dark Fzf border remains neutral')
 -- Use the actual custom light palette, not background=light (the theme overrides RGB values).
-local theme_source = table.concat(vim.fn.readfile(root .. '/lua/plugins/themes.lua'), '\n')
-vim.g.sonokai_colors_override = assert(loadstring('return ' .. theme_source:match('local light = (%b{})')))()
+vim.g.sonokai_colors_override = require('config.theme.palettes').sonokai('light', 'baseline')
 vim.cmd.colorscheme('sonokai')
 local border = api.nvim_get_hl(0, { name = 'UserFzfBorder', link = false })
 assert(border.bg == background('Normal') and border.fg == 0x303030,

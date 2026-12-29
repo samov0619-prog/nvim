@@ -1,0 +1,68 @@
+Normal | fg=#303030 bg=#ffffff
+NormalFloat | fg=#303030 bg=#e8e8e8
+FloatBorder | fg=#7f8490 bg=#e8e8e8
+UserFzfBorder | fg=#303030 bg=#ffffff
+Pmenu | fg=#303030 bg=#e8e8e8
+PmenuSel | fg=#ffffff bg=#85d3f2
+CursorLine | bg=#f0f0f0
+CursorLineNr | fg=#303030
+LineNr | fg=#595f6f
+MatchParen | bg=#d8d8d8
+Visual | bg=#d8d8d8
+Search | fg=#ffffff bg=#a7df78
+Folded | fg=#7f8490 bg=#f0f0f0
+NonText | fg=#d8d8d8
+SpellBad | sp=#e61616 undercurl
+DiagnosticSignError -> RedSign | fg=#e61616
+DiagnosticSignWarn -> YellowSign | fg=#00b0b0
+DiagnosticVirtualTextError -> VirtualTextError | fg=#7f8490
+DiagnosticUnderlineError | sp=#e61616 undercurl
+DiagnosticUnderlineWarn | sp=#00b0b0 undercurl
+DiagnosticUnderlineHint | sp=#c900c9 undercurl
+Comment | fg=#7f8490 italic
+String | fg=#00b0b0
+Function | fg=#009f00
+Type | fg=#4255ff italic
+@keyword -> TSKeyword | fg=#e61616
+@function -> TSFunction | fg=#009f00
+@function.call -> TSFunctionCall | fg=#009f00
+@variable -> TSVariable | fg=#303030
+@property -> TSProperty | fg=#dd8500
+@type -> TSType | fg=#4255ff italic
+@string -> TSString | fg=#00b0b0
+@punctuation.delimiter -> TSPunctDelimiter | fg=#7f8490
+@punctuation.bracket -> TSPunctBracket | fg=#7f8490
+@tag.tsx -> tsxTSTag | fg=#dd8500 italic
+@constructor.tsx -> tsxTSConstructor | fg=#4255ff italic
+@lsp.typemod.variable.defaultLibrary.typescript -> TSConstBuiltin | fg=#c900c9 italic
+MiniIndentscopeSymbol | fg=#d8d8d8
+CompletionAvailable | sp=#008b8b underline
+BlinkCmpLabelMatch | fg=#009f00 bold
+MiniFilesTitle | fg=#7f8490 bg=#d8d8d8
+FzfLuaBorder -> Grey | fg=#7f8490
+RenderMarkdownTableStripe | bg=#f4f4f4
+DiffAdd | bg=#d5f0c1
+DiffChange | bg=#cdd8fe
+DiffDelete | bg=#ffb3bd
+DiffText | fg=#ffffff bg=#4255ff
+DiffTextAdd -> DiffText | fg=#ffffff bg=#4255ff
+UserDiffviewDiffAdd | bg=#e6f2e6
+UserDiffviewDiffChange | bg=#eef1f7
+UserDiffviewDiffText | bg=#b8cce6
+UserDiffviewDiffTextAdd | bg=#b8deb8
+UserDiffviewDiffDelete | bg=#f5f5f5
+UserDiffviewCursorLine | bg=#f0f0f0
+MergePreviewLine | bg=#eef1f7
+MergePreviewText | bg=#b8cce6
+MergePreviewPendingFocus | fg=#00b0b0 bg=#dfeaf8 bold
+MergePreviewResolvedFocus | fg=#009f00 bg=#dfeaf8 bold
+lualine.normal.a | fg=#ffffff bg=#85d3f2 bold
+lualine.normal.b | fg=#303030 bg=#d8d8d8
+lualine.normal.c | fg=#303030 bg=#f0f0f0
+diagnostic.underline=true
+diagnostic.virtual_text=true
+diagnostic.signs=true
+diagnostic.severity_sort=false
+diagnostic.update_in_insert=false
+listchars=eol:¬,tab:>·,trail:~,extends:>,precedes:<
+spell=true

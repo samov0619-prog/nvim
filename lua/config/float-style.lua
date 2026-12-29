@@ -18,8 +18,7 @@ function M.highlights()
   surface_highlight('UserFloatNormalBorder', 'Comment', 'Normal')
   -- A dimmed Fzf backdrop can visually swallow the neutral outline on white.
   -- Detect the actual surface: this Sonokai light palette can still report background=dark.
-  local bg = api.nvim_get_hl(0, { name = 'Normal', link = false }).bg
-  local light = bg and (math.floor(bg / 65536) * 299 + math.floor(bg / 256) % 256 * 587 + bg % 256 * 114) / 1000 > 128
+  local light = require('config.theme.palettes').is_light()
   surface_highlight('UserFzfBorder', light and 'Normal' or 'Comment', 'Normal')
   surface_highlight('UserFloatNormalTitle', 'Title', 'Normal')
   surface_highlight('UserFloatMenuBorder', 'Comment', 'Pmenu')

@@ -1,14 +1,4 @@
-local colors = {
-  yellow = '#ECBE7B',
-  cyan = '#008080',
-  darkblue = '#081633',
-  green = '#98be65',
-  orange = '#FF8800',
-  violet = '#a9a1e1',
-  magenta = '#c678dd',
-  blue = '#51afef',
-  red = '#ec5f67'
-}
+local colors = require('config.theme.palettes').statusline
 
 local function throttle(fn, interval_ms)
   local cache = { ts = 0, result = '' }
@@ -161,7 +151,7 @@ return {
             "branch",
             {
               git_ahead_behind,
-              color = { fg = colors.orange },
+              color = { fg = colors.ahead_behind },
             },
             "diff",
             "diagnostics"
@@ -180,16 +170,16 @@ return {
                 return table.concat(lsp_names, ", ") or "no_lsp"
               end,
               icon = '󱏒',
-              color = { fg = '#c678dd', gui = 'bold' },
+              color = { fg = colors.client, gui = 'bold' },
             },
             {
               'lsp_progress',
               colors = {
-                percentage      = colors.cyan,
-                title           = colors.cyan,
-                message         = colors.cyan,
-                spinner         = colors.cyan,
-                lsp_client_name = colors.magenta,
+                percentage      = colors.progress,
+                title           = colors.progress,
+                message         = colors.progress,
+                spinner         = colors.progress,
+                lsp_client_name = colors.client,
                 use             = true,
               },
               separators = {
@@ -270,7 +260,7 @@ return {
             {
               git.get_commit_author,
               separator = '',
-              color = { fg = "#888888" },
+              color = { fg = colors.author },
               cond = function()
                 return git.get_commit_author() ~= nil
               end,
@@ -293,10 +283,10 @@ return {
                 local color = { gui = 'bold' }
 
                 if #status == 0 then
-                  color.fg = "grey"
-                  color.bg = "black"
+                  color.fg = colors.session
+                  color.bg = colors.no_session
                 elseif status == "[S]" then
-                  color.bg = "grey"
+                  color.bg = colors.session
                 end
 
                 return color
